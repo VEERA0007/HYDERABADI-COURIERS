@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Calculator,
+  Download,
   Leaf,
   Monitor,
   Package,
@@ -14,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { BrandMark } from '../components/BrandMark.jsx';
 import { PWAInstallButton } from '../components/PWAWidgets.jsx';
 import { HyderabadiFleetMap } from '../components/HyderabadiFleetMap.jsx';
+import { DOWNLOADABLE_FLUTTER_APPS } from '../data/appExperience.js';
 import { ZONES } from '../data/zones.js';
 import {
   calculateFreightQuote,
@@ -25,40 +27,43 @@ import {
 const APP_CARDS = [
   {
     id: 'seller',
-    title: 'Seller Shipping Portal',
+    title: 'Seller Dashboard',
     device: 'Web · Android · iPhone PWA',
     platformIcon: Smartphone,
     route: '/seller',
     icon: Package,
+    iconSrc: '/icons/seller-icon.jpg',
     accentBg: 'bg-gradient-to-br from-orange-500 to-orange-600',
     description:
-      'Volumetric & EV freight quotes, bulk CSV order upload, test-mode UPI/Card checkout, thermal 4×6 labels, GST invoices, and COD ledger.',
-    action: 'Launch Seller Portal',
+      'Volumetric & EV freight quotes, bulk CSV import, built-in Track & Map tab, 4×6 thermal labels, GST invoices, and COD ledger.',
+    action: 'Launch Seller Dashboard',
     accessNote: 'Open to all sellers',
   },
   {
     id: 'hub',
-    title: 'Hub & Store Scanner',
+    title: 'Hub Sort Scanner',
     device: 'Tablet · Camera · Handheld PWA',
     platformIcon: Smartphone,
     route: '/hub',
     icon: ScanBarcode,
+    iconSrc: '/icons/hub-icon.jpg',
     accentBg: 'bg-gradient-to-br from-blue-600 to-indigo-700',
     description:
-      'Glossy dark scan deck with camera barcode reader, audio chimes, bag weight verification, seal lock logs, LIFO truck bays, and offline queue.',
+      'Night sort scan deck with camera barcode reader, bag weight checks, LIFO truck bays, built-in Track tab, and offline queue.',
     action: 'Open Hub Scanner',
     accessNote: 'Staff / Admin',
   },
   {
     id: 'rider',
-    title: 'Rider Delivery App',
+    title: 'Rider Field App',
     device: 'Mobile-First PWA · Thumb Nav',
     platformIcon: Smartphone,
     route: '/rider',
     icon: Truck,
+    iconSrc: '/icons/rider-icon.jpg',
     accentBg: 'bg-gradient-to-br from-emerald-600 to-teal-700',
     description:
-      'One-tap Maps & WhatsApp OTP, doorstep photo POD, GPS geo-tag check-in, UPI QR & cash limit bar, offline sync queue, and shift wallet.',
+      'One-tap Maps & WhatsApp OTP, doorstep photo POD, GPS check-in, UPI QR & cash limit bar, built-in Track tab, and wallet.',
     action: 'Open Rider App',
     accessNote: 'Staff / Admin',
   },
@@ -69,9 +74,10 @@ const APP_CARDS = [
     platformIcon: Monitor,
     route: '/admin',
     icon: ShieldCheck,
+    iconSrc: '/icons/admin-icon.jpg',
     accentBg: 'bg-gradient-to-br from-slate-800 to-slate-950',
     description:
-      'Live Hyderabad Loop A/B fleet map, SLA breach & RTO alerts, bank UTR CSV reconciliation, > ₹5,000 COD payout approvals, and team roles.',
+      'Live Hyderabad Loop A/B fleet map, Track & Map tab, SLA & RTO alerts, bank UTR recon, > ₹5,000 COD approvals, and team roles.',
     action: 'Open Admin Web App',
     accessNote: 'Web Only · Admin',
   },
@@ -122,9 +128,6 @@ export function LauncherView({ onOpenApp }) {
             </button>
             <button type="button" onClick={() => onOpenApp('rider')} className="hover:text-white transition-colors whitespace-nowrap cursor-pointer">
               Rider
-            </button>
-            <button type="button" onClick={() => onOpenApp('track')} className="hover:text-white transition-colors whitespace-nowrap cursor-pointer">
-              Track
             </button>
             <button type="button" onClick={() => onOpenApp('admin')} className="hover:text-white transition-colors whitespace-nowrap cursor-pointer">
               Admin
@@ -381,8 +384,12 @@ export function LauncherView({ onOpenApp }) {
                 >
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className={`w-12 h-12 rounded-2xl ${card.accentBg} text-white flex items-center justify-center shadow-lg shadow-slate-900/10`}>
-                        <Icon className="w-5 h-5" />
+                      <div className="w-13 h-13 rounded-2xl overflow-hidden shadow-lg shadow-slate-900/15 bg-slate-900 shrink-0">
+                        <img
+                          src={card.iconSrc}
+                          alt={`${card.title} icon`}
+                          className="w-full h-full object-cover scale-[1.22]"
+                        />
                       </div>
                       <span className="text-xs font-mono text-slate-500">{card.route}</span>
                     </div>
@@ -411,6 +418,72 @@ export function LauncherView({ onOpenApp }) {
         </div>
 
         <HyderabadiFleetMap compact />
+
+        <section className="glass-panel rounded-3xl p-6 sm:p-7 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                All 4 Apps in One Single Code File
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
+                Seller, Hub, Rider, and Admin—each with Tracking as a built-in tab, welcome screens, permission popups, Day/Night modes, and Settings—combined inside one flat Dart/Flutter file with zero subfolders.
+              </p>
+            </div>
+            <a
+              href="/downloads/hyderabadi_couriers_all_in_one.dart"
+              download="hyderabadi_couriers_all_in_one.dart"
+              className="specular-btn h-10 px-4 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              Download Single .dart File
+            </a>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {APP_CARDS.map((card) => (
+              <div
+                key={card.id}
+                className="flex items-center gap-2 pr-3 pl-1.5 py-1.5 rounded-xl bg-white/70 border border-slate-200/80"
+              >
+                <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 bg-slate-900">
+                  <img
+                    src={card.iconSrc}
+                    alt={`${card.title} icon`}
+                    className="w-full h-full object-cover scale-[1.22]"
+                  />
+                </div>
+                <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">
+                  {card.title.split(' ')[0]}
+                </span>
+              </div>
+            ))}
+            <span className="text-xs text-slate-500">All 4 apps · 8 zones · 126 PINs · 1 file</span>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            {DOWNLOADABLE_FLUTTER_APPS.map((item) => (
+              <a
+                key={item.id}
+                href={item.file}
+                download={item.filename}
+                className="glass-card glass-card-interactive rounded-2xl p-5 flex items-center justify-between gap-4 group"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-bold text-slate-900">{item.name}</div>
+                  <div className="text-xs text-slate-600">{item.platform}</div>
+                  <div className="text-[11px] font-mono text-slate-500 break-all">
+                    {item.filename}
+                  </div>
+                  <div className="text-[11px] text-slate-400">{item.meta}</div>
+                </div>
+                <span className={`h-9 px-3.5 rounded-xl bg-gradient-to-br ${item.accent} text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-sm group-hover:scale-[1.03] transition-transform whitespace-nowrap`}>
+                  <Download className="w-3.5 h-3.5" />
+                  {item.buttonLabel}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-slate-200/80 bg-white/50 backdrop-blur-md">

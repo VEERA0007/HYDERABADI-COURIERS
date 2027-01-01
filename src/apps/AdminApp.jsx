@@ -10,6 +10,7 @@ import {
   FlaskConical,
   LayoutDashboard,
   LogOut,
+  MapPin,
   MessageCircle,
   Moon,
   Package,
@@ -56,10 +57,12 @@ import { BrandMark } from '../components/BrandMark.jsx';
 import { ShipmentTimeline } from '../components/ShipmentTimeline.jsx';
 import { HyderabadiFleetMap } from '../components/HyderabadiFleetMap.jsx';
 import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
+import { TrackingTab } from '../components/TrackingTab.jsx';
 
 const NAV = [
   { id: 'overview', label: 'Control Tower', icon: LayoutDashboard },
   { id: 'shipments', label: 'Shipments', icon: Package },
+  { id: 'track', label: 'Track & Map', icon: MapPin },
   { id: 'alerts', label: 'SLA & RTO', icon: AlertTriangle },
   { id: 'payments', label: 'Payments & Recon', icon: CreditCard },
   { id: 'payouts', label: 'COD Payouts', icon: Wallet },
@@ -705,6 +708,9 @@ export function AdminApp({
                 )}
               </div>
             </div>
+          )}
+          {section === 'track' && (
+            <TrackingTab parcels={parcels} />
           )}
           {section === 'settings' && (
             <AppSettingsPanel

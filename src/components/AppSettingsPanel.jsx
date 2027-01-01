@@ -1,4 +1,5 @@
 import {
+  Download,
   LogOut,
   Moon,
   RotateCcw,
@@ -7,7 +8,7 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { APP_EXPERIENCE } from '../data/appExperience.js';
+import { APP_EXPERIENCE, DOWNLOADABLE_FLUTTER_APPS } from '../data/appExperience.js';
 import { loadPermissionRecord, PERM_META } from './PermissionPopupModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -231,6 +232,35 @@ export function AppSettingsPanel({
             <LogOut className="w-3.5 h-3.5" />
             {isDemo ? 'Exit Test Mode' : 'Sign out'}
           </button>
+        </div>
+      </div>
+      {/* Download single-file all-in-one Dart / Flutter code */}
+      <div className="glass-panel rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-slate-900">
+            Single-File Dart / Flutter Code (All 4 Apps)
+          </div>
+          <div className="text-xs text-slate-600 mt-0.5">
+            Seller, Hub, Rider & Admin combined in one file with no subfolders ·{' '}
+            <span className="font-mono">hyderabadi_couriers_all_in_one.dart</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {DOWNLOADABLE_FLUTTER_APPS.map((dl) => (
+            <a
+              key={dl.id}
+              href={dl.file}
+              download={dl.filename}
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                dl.id === 'single-dart'
+                  ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+              }`}
+            >
+              <Download className="w-3.5 h-3.5" />
+              {dl.buttonLabel}
+            </a>
+          ))}
         </div>
       </div>
     </div>

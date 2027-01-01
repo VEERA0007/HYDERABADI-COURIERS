@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   FileText,
   Leaf,
+  MapPin,
   MessageCircle,
   Package,
   Printer,
@@ -43,6 +44,7 @@ import { BrandMark } from '../components/BrandMark.jsx';
 import { ShipmentTimeline } from '../components/ShipmentTimeline.jsx';
 import { MobileTabBar } from '../components/MobileTabBar.jsx';
 import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
+import { TrackingTab } from '../components/TrackingTab.jsx';
 
 const SAMPLE_CSV = [
   'Recipient,Phone,Address,PIN,Weight,Mode,COD',
@@ -364,6 +366,7 @@ export function SellerApp({
     { id: 'book', label: 'Book Parcel', shortLabel: 'Book', icon: Package },
     { id: 'bulk', label: 'Bulk CSV', shortLabel: 'Bulk', icon: FileSpreadsheet },
     { id: 'shipments', label: `Shipments (${parcels.length})`, shortLabel: 'Orders', badge: parcels.length, icon: Search },
+    { id: 'track', label: 'Track & Map', shortLabel: 'Track', icon: MapPin },
     { id: 'payments', label: 'Payments & GST', shortLabel: 'Pay', icon: CreditCard },
     { id: 'cod', label: 'COD Ledger', shortLabel: 'COD', icon: Wallet },
     { id: 'settings', label: 'Settings', shortLabel: 'Set', icon: Settings },
@@ -1060,6 +1063,10 @@ export function SellerApp({
             </button>
           </div>
         </div>
+      )}
+
+      {tab === 'track' && (
+        <TrackingTab parcels={parcels} defaultPin={pickupPin} />
       )}
 
       {tab === 'settings' && (

@@ -3,6 +3,7 @@ import {
   Camera,
   CheckCircle2,
   LocateFixed,
+  MapPin,
   MessageCircle,
   Navigation,
   Phone,
@@ -38,6 +39,7 @@ import { ZONES } from '../data/zones.js';
 import { createDemoParcels } from '../data/demoExamples.js';
 import { MobileTabBar } from '../components/MobileTabBar.jsx';
 import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
+import { TrackingTab } from '../components/TrackingTab.jsx';
 
 const RIDER_QUEUE_KEY = 'hc_rider_offline_v1';
 const FAIL_REASONS = [
@@ -262,6 +264,7 @@ export function RiderApp({
     { id: 'stops', label: `Active Stops (${activeStops.length})`, shortLabel: 'Stops', badge: activeStops.length, icon: Truck },
     { id: 'delivered', label: `Delivered (${delivered.length})`, shortLabel: 'Done', badge: delivered.length, icon: CheckCircle2 },
     { id: 'wallet', label: 'Wallet & Cash', shortLabel: 'Wallet', icon: Wallet },
+    { id: 'track', label: 'Track & Map', shortLabel: 'Track', icon: MapPin },
     { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
   ];
 
@@ -607,6 +610,10 @@ export function RiderApp({
             ))
           )}
         </div>
+      )}
+
+      {tab === 'track' && (
+        <TrackingTab parcels={parcels} />
       )}
 
       {tab === 'settings' && (

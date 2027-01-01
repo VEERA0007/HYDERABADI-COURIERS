@@ -4,6 +4,7 @@ import {
   Camera,
   CheckCircle2,
   Lock,
+  MapPin,
   Package,
   Printer,
   Scale,
@@ -35,6 +36,7 @@ import {
 import { BarcodeSvg } from '../components/BarcodeSvg.jsx';
 import { MobileTabBar } from '../components/MobileTabBar.jsx';
 import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
+import { TrackingTab } from '../components/TrackingTab.jsx';
 
 const HUB_QUEUE_KEY = 'hc_hub_offline_scans_v1';
 
@@ -323,6 +325,7 @@ export function HubScannerApp({
     { id: 'sort', label: 'Night Sort (8 Racks)', shortLabel: 'Sort', icon: Package },
     { id: 'dispatch', label: 'LIFO Truck Bays & Seal', shortLabel: 'Dispatch', badge: loopABags.length + loopBBags.length, icon: Truck },
     { id: 'receive', label: `Store Handover (${storeIncoming.length})`, shortLabel: 'Receive', badge: storeIncoming.length, icon: CheckCircle2 },
+    { id: 'track', label: 'Track & Map', shortLabel: 'Track', icon: MapPin },
     { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
   ];
 
@@ -640,6 +643,10 @@ export function HubScannerApp({
             </button>
           </div>
         </div>
+      )}
+
+      {tab === 'track' && (
+        <TrackingTab parcels={parcels} />
       )}
 
       {tab === 'settings' && (

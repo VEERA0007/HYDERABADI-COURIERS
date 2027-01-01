@@ -12,7 +12,9 @@ export function MobileTabBar({ tabs, activeTab, onChange }) {
       ? 'grid-cols-4'
       : tabs.length === 5
       ? 'grid-cols-5'
-      : 'grid-cols-6';
+      : tabs.length === 6
+      ? 'grid-cols-6'
+      : 'grid-cols-7';
 
   return (
     <nav

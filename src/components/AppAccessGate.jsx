@@ -105,9 +105,14 @@ export function AppAccessGate({ appId, onBack, onOpenPermissions, permissionVers
           <div className="space-y-5">
             <div className="flex items-start gap-3.5">
               {(() => {
+                const iconSrc = APP_EXPERIENCE[appId]?.iconSrc;
                 const GateIcon = GATE_ICONS[appId] || ShieldCheck;
                 const iconBg = APP_EXPERIENCE[appId]?.iconBg || 'bg-gradient-to-br from-orange-500 to-orange-600';
-                return (
+                return iconSrc ? (
+                  <div className="w-12 h-12 rounded-2xl overflow-hidden shrink-0 shadow-lg bg-slate-900">
+                    <img src={iconSrc} alt={APP_EXPERIENCE[appId]?.appName || cfg.title} className="w-full h-full object-cover scale-[1.22]" />
+                  </div>
+                ) : (
                   <div className={`w-12 h-12 rounded-2xl ${iconBg} text-white flex items-center justify-center shrink-0 shadow-lg`}>
                     <GateIcon className="w-6 h-6" />
                   </div>

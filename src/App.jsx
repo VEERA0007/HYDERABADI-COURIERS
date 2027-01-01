@@ -221,7 +221,6 @@ function AppShell() {
     ['seller', 'Seller'],
     ['hub', 'Hub'],
     ['rider', 'Rider'],
-    ['track', 'Track'],
     ['admin', 'Admin'],
   ];
 
@@ -241,9 +240,14 @@ function AppShell() {
             <span className="text-white/25" aria-hidden="true">/</span>
             <div className="flex items-center gap-2 min-w-0">
               {(() => {
+                const iconSrc = APP_EXPERIENCE[route]?.iconSrc;
                 const AppIcon = APP_ICONS[route] || Package;
                 const iconBg = APP_EXPERIENCE[route]?.iconBg || 'bg-gradient-to-br from-orange-500 to-orange-600';
-                return (
+                return iconSrc ? (
+                  <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-sm bg-slate-900">
+                    <img src={iconSrc} alt={APP_TITLES[route]} className="w-full h-full object-cover scale-[1.22]" />
+                  </div>
+                ) : (
                   <div className={`w-7 h-7 rounded-lg ${iconBg} text-white flex items-center justify-center shrink-0 shadow-sm`}>
                     <AppIcon className="w-4 h-4" />
                   </div>

@@ -7,6 +7,7 @@ const APP_EXPERIENCE = {
     recommendedTheme: 'light',
     shiftLabel: 'Daytime Merchant Desk',
     appName: 'Seller Dashboard',
+    iconSrc: '/icons/seller-icon.jpg',
     themeHint: 'Day mode is recommended for bright shop counters, CSV imports, and invoice printing.',
     accentGradient: 'from-orange-500 to-amber-500',
     iconBg: 'bg-gradient-to-br from-orange-500 to-amber-500',
@@ -59,6 +60,7 @@ const APP_EXPERIENCE = {
     recommendedTheme: 'dark',
     shiftLabel: 'Night Sort Shift (11 PM – 6 AM)',
     appName: 'Hub Sort Scanner',
+    iconSrc: '/icons/hub-icon.jpg',
     themeHint: 'Night mode is recommended for Bowenpally warehouse night sorting to reduce eye glare.',
     accentGradient: 'from-blue-600 to-cyan-500',
     iconBg: 'bg-gradient-to-br from-blue-600 to-cyan-500',
@@ -118,6 +120,7 @@ const APP_EXPERIENCE = {
     recommendedTheme: 'light',
     shiftLabel: 'Field Delivery Shift',
     appName: 'Rider Field App',
+    iconSrc: '/icons/rider-icon.jpg',
     themeHint: 'Day mode suits bright outdoor sunlight; switch to Night mode for evening runs.',
     accentGradient: 'from-emerald-600 to-teal-500',
     iconBg: 'bg-gradient-to-br from-emerald-600 to-teal-500',
@@ -214,6 +217,7 @@ const APP_EXPERIENCE = {
     recommendedTheme: 'dark',
     shiftLabel: '24/7 Operations Control Tower',
     appName: 'Admin Control Tower',
+    iconSrc: '/icons/admin-icon.jpg',
     themeHint: 'Night mode is recommended for multi-hour desktop monitoring and fleet oversight.',
     accentGradient: 'from-slate-800 to-orange-600',
     iconBg: 'bg-gradient-to-br from-slate-700 to-orange-600',
@@ -265,6 +269,162 @@ const APP_EXPERIENCE = {
   },
 };
 
+const WELCOME_SLIDES = {
+  seller: [
+    {
+      title: 'Welcome to Seller Dashboard',
+      subtitle: 'Your calm, focused workspace for booking parcels and managing orders.',
+      accent: '#EA580C',
+      softBg: '#FFF7ED',
+      darkBg: '#2A180D',
+      kind: 'seller-box',
+    },
+    {
+      title: 'Smart Rates & Instant Labels',
+      subtitle: 'Compare volumetric & EV green pricing, import CSV batches, and print 4×6 labels.',
+      accent: '#F59E0B',
+      softBg: '#FFFBEB',
+      darkBg: '#261D0A',
+      kind: 'seller-label',
+    },
+    {
+      title: 'Track Every COD Payout',
+      subtitle: 'Stay on top of verified UTR receipts and twice-weekly settlements.',
+      accent: '#059669',
+      softBg: '#ECFDF5',
+      darkBg: '#0B241B',
+      kind: 'seller-wallet',
+    },
+  ],
+  hub: [
+    {
+      title: 'Welcome to Hub Sort Scanner',
+      subtitle: 'Built for fast, glare-free night sorting at the Bowenpally hub.',
+      accent: '#0284C7',
+      softBg: '#F0F9FF',
+      darkBg: '#0A1F33',
+      kind: 'hub-scan',
+    },
+    {
+      title: 'Sort, Seal & Weigh Bags',
+      subtitle: 'Organize Z1–Z8 racks with instant barcode chimes and mismatch alerts.',
+      accent: '#06B6D4',
+      softBg: '#ECFEFF',
+      darkBg: '#0A252B',
+      kind: 'hub-racks',
+    },
+    {
+      title: 'Dispatch Even Offline',
+      subtitle: 'Load Loop A & B bays safely—your offline queue syncs automatically.',
+      accent: '#6366F1',
+      softBg: '#EEF2FF',
+      darkBg: '#161835',
+      kind: 'hub-truck',
+    },
+  ],
+  rider: [
+    {
+      title: 'Welcome to Rider Field App',
+      subtitle: 'A clear, distraction-free companion for every delivery run.',
+      accent: '#059669',
+      softBg: '#ECFDF5',
+      darkBg: '#0B241B',
+      kind: 'rider-route',
+    },
+    {
+      title: 'Verify Drops in Seconds',
+      subtitle: 'One-tap Maps, WhatsApp OTP reminders, GPS check-in, and photo POD.',
+      accent: '#0D9488',
+      softBg: '#F0FDFA',
+      darkBg: '#0A2524',
+      kind: 'rider-check',
+    },
+    {
+      title: 'Earnings & Cash at a Glance',
+      subtitle: 'Prefer UPI QR, watch your daily wallet grow, and stay inside the ₹10k limit.',
+      accent: '#EA580C',
+      softBg: '#FFF7ED',
+      darkBg: '#2A180D',
+      kind: 'rider-wallet',
+    },
+  ],
+  track: [
+    {
+      title: 'Welcome to Live Tracker',
+      subtitle: 'Follow your parcel smoothly from pickup straight to your doorstep.',
+      accent: '#4F46E5',
+      softBg: '#EEF2FF',
+      darkBg: '#161835',
+      kind: 'track-pin',
+    },
+    {
+      title: 'Instant PIN Corridor ETAs',
+      subtitle: 'Check delivery windows across all 8 zone stores and 126 PIN codes.',
+      accent: '#2563EB',
+      softBg: '#EFF6FF',
+      darkBg: '#0F1E3A',
+      kind: 'track-timeline',
+    },
+    {
+      title: 'Greener Local Delivery',
+      subtitle: 'Share live AWB links and view EV CO₂ savings on every shipment.',
+      accent: '#059669',
+      softBg: '#ECFDF5',
+      darkBg: '#0B241B',
+      kind: 'track-eco',
+    },
+  ],
+  admin: [
+    {
+      title: 'Welcome to Control Tower',
+      subtitle: 'Clarity across every zone store, rider loop, and daily settlement.',
+      accent: '#EA580C',
+      softBg: '#FFF7ED',
+      darkBg: '#26170E',
+      kind: 'admin-grid',
+    },
+    {
+      title: 'Catch SLA & RTO Early',
+      subtitle: 'Surface delayed shipments and 2+ retry warnings before they escalate.',
+      accent: '#DC2626',
+      softBg: '#FEF2F2',
+      darkBg: '#2B1316',
+      kind: 'admin-alert',
+    },
+    {
+      title: 'Reconcile & Approve Safely',
+      subtitle: 'Match bank UTR statements and approve payouts above ₹5,000 cleanly.',
+      accent: '#2563EB',
+      softBg: '#EFF6FF',
+      darkBg: '#0F1E3A',
+      kind: 'admin-shield',
+    },
+  ],
+};
+
+const DOWNLOADABLE_FLUTTER_APPS = [
+  {
+    id: 'single-dart',
+    name: 'All 4 Apps — Single Dart File',
+    platform: 'One self-contained file: Seller, Hub, Rider & Admin (no folders)',
+    meta: '52 KB · 1,223 lines',
+    file: '/downloads/hyderabadi_couriers_all_in_one.dart',
+    filename: 'hyderabadi_couriers_all_in_one.dart',
+    buttonLabel: 'Download .dart',
+    accent: 'from-orange-500 to-amber-500',
+  },
+  {
+    id: 'single-zip',
+    name: 'All 4 Apps — Flat Flutter ZIP',
+    platform: 'No subfolders: main.dart, pubspec.yaml & README.md only',
+    meta: '13 KB · Android, iOS & Web',
+    file: '/downloads/hyderabadi-couriers-single-file.zip',
+    filename: 'hyderabadi-couriers-single-file.zip',
+    buttonLabel: 'Download ZIP',
+    accent: 'from-slate-800 to-orange-600',
+  },
+];
+
 function loadAppSettings(appId) {
   const defaults = APP_EXPERIENCE[appId]?.defaultSettings || { theme: 'light' };
   try {
@@ -310,6 +470,8 @@ function resetWelcomeSeen(appId) {
 
 export {
   APP_EXPERIENCE,
+  DOWNLOADABLE_FLUTTER_APPS,
+  WELCOME_SLIDES,
   hasSeenWelcome,
   loadAppSettings,
   markWelcomeSeen,
