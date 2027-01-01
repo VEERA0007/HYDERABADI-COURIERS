@@ -7,10 +7,15 @@ import {
   Database,
   Download,
   FileCheck2,
+  FlaskConical,
   LayoutDashboard,
+  LogOut,
   MessageCircle,
+  Moon,
   Package,
   Search,
+  Settings,
+  Sun,
   Trash2,
   UserPlus,
   Users,
@@ -31,6 +36,12 @@ import {
 } from '../services/firestoreService.js';
 import { ZONES } from '../data/zones.js';
 import {
+  createDemoParcels,
+  createDemoPayments,
+  createDemoSettlements,
+  createDemoStaff,
+} from '../data/demoExamples.js';
+import {
   buildParcelCsv,
   buildWhatsAppLink,
   calculateCarbonSavingsKg,
@@ -44,6 +55,7 @@ import {
 import { BrandMark } from '../components/BrandMark.jsx';
 import { ShipmentTimeline } from '../components/ShipmentTimeline.jsx';
 import { HyderabadiFleetMap } from '../components/HyderabadiFleetMap.jsx';
+import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
 
 const NAV = [
   { id: 'overview', label: 'Control Tower', icon: LayoutDashboard },
@@ -52,11 +64,19 @@ const NAV = [
   { id: 'payments', label: 'Payments & Recon', icon: CreditCard },
   { id: 'payouts', label: 'COD Payouts', icon: Wallet },
   { id: 'team', label: 'Team Access', icon: Users },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export function AdminApp({ onBackHome }) {
-  const { user, isAdmin } = useAuth();
-  const [section, setSection] = useState('overview');
+export function AdminApp({
+  onBackHome,
+  settings = { theme: 'dark', autoHighlightRto: true, showMakerCheckerNote: true, defaultLandingSection: 'overview' },
+  onUpdateSettings,
+  onOpenPermissions,
+  onReplayWelcome,
+  onToggleTheme,
+}) {
+  const { user, isAdmin, isDemo, exitDemoMode } = useAuth();
+  const [section, setSection] = useState(settings.defaultLandingSection || 'overview');
   const [parcels, setParcels] = useState([]);
   const [payments, setPayments] = useState([]);
   const [settlements, setSettlements] = useState([]);
@@ -83,6 +103,13 @@ export function AdminApp({ onBackHome }) {
   const [newZone, setNewZone] = useState('HUB');
 
   useEffect(() => {
+    if (isDemo) {
+      setParcels(createDemoParcels());
+      setPayments(createDemoPayments());
+      setSettlements(createDemoSettlements());
+      setStaff(createDemoStaff());
+      return undefined;
+    }
     const u1 = subscribeParcels({ uid: user?.uid, isStaff: true, onData: setParcels });
     const u2 = subscribePayments({ uid: user?.uid, isStaff: true, onData: setPayments });
     const u3 = subscribeSettlements({ uid: user?.uid, isStaff: true, onData: setSettlements });
@@ -93,7 +120,7 @@ export function AdminApp({ onBackHome }) {
       u3?.();
       u4?.();
     };
-  }, [user, isAdmin]);
+  }, [user, isAdmin, isDemo]);
 
   const codSummary = useMemo(() => calculateCodSummary(parcels), [parcels]);
   const totalCo2Saved = useMemo(
@@ -129,8 +156,15 @@ export function AdminApp({ onBackHome }) {
     if (!isAdmin || !user) return;
     setSeeding(true);
     try {
-      const count = await seedSampleCourierData(user.uid, user.displayName || 'Admin');
-      setNotice({ type: 'ok', text: `Loaded ${count} sample Hyderabad parcels across Loop A & B.` });
+      if (isDemo) {
+        setParcels(createDemoParcels());
+        setPayments(createDemoPayments());
+        setSettlements(createDemoSettlements());
+        setNotice({ type: 'ok', text: 'Reloaded 6 sandbox Hyderabad parcels across Loop A & B.' });
+      } else {
+        const count = await seedSampleCourierData(user.uid, user.displayName || 'Admin');
+        setNotice({ type: 'ok', text: `Loaded ${count} sample Hyderabad parcels across Loop A & B.` });
+      }
     } catch (e) {
       setNotice({ type: 'error', text: e?.message || 'Unable to seed sample data.' });
     } finally {
@@ -143,19 +177,35 @@ export function AdminApp({ onBackHome }) {
     const amount = Number(batchAmount) || 0;
     if (!partyName.trim() || amount <= 0) return;
     try {
-      await createSettlementBatch({
-        type: batchType,
-        partyName: partyName.trim(),
-        amount,
-        parcelCount: Math.max(1, Number(batchCount) || 1),
-        createdByUid: user.uid,
-      });
+      const flagged = requiresFounderApproval(amount);
+      if (isDemo) {
+        setSettlements((prev) => [
+          {
+            id: `demo-stl-${Date.now()}`,
+            type: batchType,
+            partyName: partyName.trim(),
+            amount,
+            parcelCount: Math.max(1, Number(batchCount) || 1),
+            requiresFounderApproval: flagged,
+            status: 'PENDING',
+          },
+          ...prev,
+        ]);
+      } else {
+        await createSettlementBatch({
+          type: batchType,
+          partyName: partyName.trim(),
+          amount,
+          parcelCount: Math.max(1, Number(batchCount) || 1),
+          createdByUid: user.uid,
+        });
+      }
       setPartyName('');
       setBatchAmount('');
       setBatchCount('1');
       setNotice({
         type: 'ok',
-        text: requiresFounderApproval(amount)
+        text: flagged
           ? 'Payout batch created and flagged for founder approval (> ₹5,000).'
           : 'Payout batch created.',
       });
@@ -164,22 +214,52 @@ export function AdminApp({ onBackHome }) {
     }
   };
 
+  const handleUpdateSettlement = async (id, nextStatus) => {
+    if (isDemo) {
+      setSettlements((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, status: nextStatus } : s))
+      );
+      return;
+    }
+    await updateSettlementStatus(id, nextStatus);
+  };
+
   const handleAddStaff = async (e) => {
     e.preventDefault();
     if (!newUid.trim() || !newName.trim()) return;
     try {
-      await addStaffMember({
-        uid: newUid.trim(),
-        displayName: newName.trim(),
-        role: newRole,
-        zoneId: newZone,
-      });
+      if (isDemo) {
+        setStaff((prev) => [
+          ...prev.filter((m) => m.uid !== newUid.trim()),
+          {
+            uid: newUid.trim(),
+            displayName: newName.trim(),
+            role: newRole,
+            zoneId: newZone,
+          },
+        ]);
+      } else {
+        await addStaffMember({
+          uid: newUid.trim(),
+          displayName: newName.trim(),
+          role: newRole,
+          zoneId: newZone,
+        });
+      }
       setNewUid('');
       setNewName('');
-      setNotice({ type: 'ok', text: 'Staff access granted.' });
+      setNotice({ type: 'ok', text: `Staff access granted${isDemo ? ' (sandbox)' : ''}.` });
     } catch (err) {
       setNotice({ type: 'error', text: err?.message || 'Failed to add staff.' });
     }
+  };
+
+  const handleRemoveStaff = async (uid) => {
+    if (isDemo) {
+      setStaff((prev) => prev.filter((m) => m.uid !== uid));
+      return;
+    }
+    await removeStaffMember(uid);
   };
 
   const handleExportCsv = () => {
@@ -243,6 +323,26 @@ export function AdminApp({ onBackHome }) {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
+        {isDemo && (
+          <div className="bg-amber-950/92 text-amber-50 border-b border-amber-500/30 px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-2">
+              <FlaskConical className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>
+                Sandbox Test Example active ·{' '}
+                <span className="font-mono text-amber-200">{user?.email}</span>
+                {' '}— changes stay local and do not touch live Firestore.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={exitDemoMode}
+              className="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/30 text-amber-100 font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3 h-3" />
+              Exit Test Mode
+            </button>
+          </div>
+        )}
         <div className="md:hidden bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900">
           Admin Control Tower is designed for desktop web browsers. Use a wider screen for full tables.
         </div>
@@ -263,6 +363,19 @@ export function AdminApp({ onBackHome }) {
                 {seeding ? 'Loading…' : 'Load 6 sample parcels'}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onToggleTheme?.()}
+              aria-label={settings.theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              title={settings.theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              className="h-9 w-9 rounded-xl glass-input flex items-center justify-center cursor-pointer shrink-0"
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-slate-700" />
+              )}
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -294,7 +407,7 @@ export function AdminApp({ onBackHome }) {
                 {[
                   ['Active Parcels', String(parcels.length), `${codSummary.deliveredCount} delivered`],
                   ['COD Collected', formatINR(codSummary.totalCollected), `${formatINR(codSummary.pendingCod)} pending`],
-                  ['First-Attempt SLA', `${codSummary.firstAttemptRatePct}%`, `${alertParcels.length} exceptions`],
+                  ['First-Attempt SLA', `${codSummary.firstAttemptRatePct}%`, `${alertParcels.length} ${alertParcels.length === 1 ? 'exception' : 'exceptions'}`],
                   ['EV CO₂ Saved', `${totalCo2Saved.toFixed(1)} kg`, 'Across active loops'],
                 ].map(([label, val, sub]) => (
                   <div key={label} className="glass-card rounded-2xl p-5">
@@ -518,7 +631,7 @@ export function AdminApp({ onBackHome }) {
                       <button
                         type="button"
                         onClick={() =>
-                          updateSettlementStatus(s.id, s.status === 'PENDING' ? 'APPROVED' : 'SETTLED')
+                          handleUpdateSettlement(s.id, s.status === 'PENDING' ? 'APPROVED' : 'SETTLED')
                         }
                         className="h-8 px-3 rounded-lg bg-slate-900 text-white text-xs font-medium cursor-pointer"
                       >
@@ -580,7 +693,7 @@ export function AdminApp({ onBackHome }) {
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={() => removeStaffMember(m.uid)}
+                          onClick={() => handleRemoveStaff(m.uid)}
                           className="h-8 w-8 rounded-lg hover:bg-red-50 text-red-600 flex items-center justify-center cursor-pointer"
                           aria-label="Remove staff"
                         >
@@ -592,6 +705,15 @@ export function AdminApp({ onBackHome }) {
                 )}
               </div>
             </div>
+          )}
+          {section === 'settings' && (
+            <AppSettingsPanel
+              appId="admin"
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              onOpenPermissions={onOpenPermissions}
+              onReplayWelcome={onReplayWelcome}
+            />
           )}
         </main>
       </div>

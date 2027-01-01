@@ -7,6 +7,7 @@ import {
   Navigation,
   Phone,
   QrCode,
+  Settings,
   ShieldAlert,
   Truck,
   Wallet,
@@ -34,6 +35,9 @@ import {
   saveOfflineQueue,
 } from '../utils/logistics.js';
 import { ZONES } from '../data/zones.js';
+import { createDemoParcels } from '../data/demoExamples.js';
+import { MobileTabBar } from '../components/MobileTabBar.jsx';
+import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
 
 const RIDER_QUEUE_KEY = 'hc_rider_offline_v1';
 const FAIL_REASONS = [
@@ -44,14 +48,21 @@ const FAIL_REASONS = [
   'Refused delivery',
 ];
 
-export function RiderApp() {
-  const { user, isStaff, staffZone } = useAuth();
-  const [zoneFilter, setZoneFilter] = useState(staffZone && staffZone !== 'HUB' ? staffZone : 'ALL');
+export function RiderApp({
+  settings = { theme: 'light', defaultCodMode: 'UPI', autoRainBonus: false, whatsappAutoOtp: true },
+  onUpdateSettings,
+  onOpenPermissions,
+  onReplayWelcome,
+}) {
+  const { user, isStaff, staffZone, isDemo } = useAuth();
+  const [zoneFilter, setZoneFilter] = useState(
+    !isDemo && staffZone && staffZone !== 'HUB' ? staffZone : 'ALL'
+  );
   const [tab, setTab] = useState('stops');
   const [parcels, setParcels] = useState([]);
   const [activeParcel, setActiveParcel] = useState(null);
   const [otpInput, setOtpInput] = useState('');
-  const [codMode, setCodMode] = useState('UPI');
+  const [codMode, setCodMode] = useState(settings.defaultCodMode || 'UPI');
   const [failReason, setFailReason] = useState(FAIL_REASONS[0]);
   const [photoPreview, setPhotoPreview] = useState('');
   const [geoTag, setGeoTag] = useState('');
@@ -60,17 +71,21 @@ export function RiderApp() {
 
   // Shift & incentive state
   const [checkedIn, setCheckedIn] = useState(false);
-  const [rainIncentive, setRainIncentive] = useState(false);
+  const [rainIncentive, setRainIncentive] = useState(Boolean(settings.autoRainBonus));
   const [offlineQueue, setOfflineQueue] = useState(() => loadOfflineQueue(RIDER_QUEUE_KEY));
 
   useEffect(() => {
     if (!user) return undefined;
+    if (isDemo) {
+      setParcels(createDemoParcels());
+      return undefined;
+    }
     return subscribeRiderParcels({
       uid: user.uid,
       isStaff,
       onData: setParcels,
     });
-  }, [user, isStaff]);
+  }, [user, isStaff, isDemo]);
 
   const activeStops = useMemo(
     () =>
@@ -116,11 +131,19 @@ export function RiderApp() {
 
   const handleStart = async (p) => {
     try {
-      await startParcelDelivery({
-        parcelId: p.id,
-        riderId: user.uid,
-        riderName: user.displayName || 'Rider',
-      });
+      if (isDemo) {
+        setParcels((prev) =>
+          prev.map((item) =>
+            item.id === p.id ? { ...item, status: 'OUT_FOR_DELIVERY' } : item
+          )
+        );
+      } else {
+        await startParcelDelivery({
+          parcelId: p.id,
+          riderId: user.uid,
+          riderName: user.displayName || 'Rider',
+        });
+      }
       setNotice({ type: 'ok', text: `${p.trackingCode} marked out for delivery.` });
     } catch (e) {
       setNotice({ type: 'error', text: e?.message || 'Could not start delivery.' });
@@ -153,25 +176,41 @@ export function RiderApp() {
     }
 
     try {
-      await completeParcelDelivery({
-        parcel: activeParcel,
-        enteredOtp: otpInput,
-        codCollectedMode: activeParcel.paymentMode === 'COD' ? codMode : 'NONE',
-        proofNote: proof,
-      });
-      if (activeParcel.paymentMode === 'COD') {
-        await createPaymentRecord({
-          parcelId: activeParcel.id,
-          trackingCode: activeParcel.trackingCode,
-          payerUid: user.uid,
-          payerName: activeParcel.recipientName,
-          type: 'COD_COLLECTION',
-          method: codMode,
-          amount: activeParcel.codAmount,
-          status: 'PAID',
-          utrRef: generateUtrRef(codMode === 'UPI' ? 'UPI' : 'CSH'),
-          notes: `COD collected by ${user.displayName || 'Rider'}${geoTag ? ` @ ${geoTag}` : ''}`,
+      if (isDemo) {
+        setParcels((prev) =>
+          prev.map((item) =>
+            item.id === activeParcel.id
+              ? {
+                  ...item,
+                  status: 'DELIVERED',
+                  attempts: (item.attempts || 0) + 1,
+                  codCollectedMode: activeParcel.paymentMode === 'COD' ? codMode : 'NONE',
+                  proofNote: proof,
+                }
+              : item
+          )
+        );
+      } else {
+        await completeParcelDelivery({
+          parcel: activeParcel,
+          enteredOtp: otpInput,
+          codCollectedMode: activeParcel.paymentMode === 'COD' ? codMode : 'NONE',
+          proofNote: proof,
         });
+        if (activeParcel.paymentMode === 'COD') {
+          await createPaymentRecord({
+            parcelId: activeParcel.id,
+            trackingCode: activeParcel.trackingCode,
+            payerUid: user.uid,
+            payerName: activeParcel.recipientName,
+            type: 'COD_COLLECTION',
+            method: codMode,
+            amount: activeParcel.codAmount,
+            status: 'PAID',
+            utrRef: generateUtrRef(codMode === 'UPI' ? 'UPI' : 'CSH'),
+            notes: `COD collected by ${user.displayName || 'Rider'}${geoTag ? ` @ ${geoTag}` : ''}`,
+          });
+        }
       }
       setNotice({ type: 'ok', text: `Delivered ${activeParcel.trackingCode}. +₹${RIDER_PAY_PER_PARCEL} added.` });
       setActiveParcel(null);
@@ -190,10 +229,25 @@ export function RiderApp() {
     setBusy(true);
     try {
       const reason = geoTag ? `${failReason} (GPS ${geoTag})` : failReason;
-      await failParcelDelivery({
-        parcel: activeParcel,
-        reason,
-      });
+      if (isDemo) {
+        setParcels((prev) =>
+          prev.map((item) => {
+            if (item.id !== activeParcel.id) return item;
+            const nextAttempts = (item.attempts || 0) + 1;
+            return {
+              ...item,
+              attempts: nextAttempts,
+              status: nextAttempts >= MAX_DELIVERY_ATTEMPTS ? 'RETURNED' : 'FAILED_ATTEMPT',
+              failReason: reason,
+            };
+          })
+        );
+      } else {
+        await failParcelDelivery({
+          parcel: activeParcel,
+          reason,
+        });
+      }
       setNotice({ type: 'ok', text: `Logged failed attempt for ${activeParcel.trackingCode}.` });
       setActiveParcel(null);
       setGeoTag('');
@@ -204,8 +258,15 @@ export function RiderApp() {
     }
   };
 
+  const riderTabs = [
+    { id: 'stops', label: `Active Stops (${activeStops.length})`, shortLabel: 'Stops', badge: activeStops.length, icon: Truck },
+    { id: 'delivered', label: `Delivered (${delivered.length})`, shortLabel: 'Done', badge: delivered.length, icon: CheckCircle2 },
+    { id: 'wallet', label: 'Wallet & Cash', shortLabel: 'Wallet', icon: Wallet },
+    { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
+  ];
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-5 pb-24 space-y-5">
+    <div className="max-w-3xl mx-auto px-4 py-5 pb-24 md:pb-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Rider Field App</h1>
@@ -223,6 +284,26 @@ export function RiderApp() {
             <option key={z.id} value={z.id}>{z.id} · {z.shortName}</option>
           ))}
         </select>
+      </div>
+
+      {/* Segmented tabs (desktop) */}
+      <div className="hidden md:flex items-center gap-1 p-1 rounded-2xl glass-panel w-fit">
+        {riderTabs.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all ${
+                tab === t.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {notice && (
@@ -495,27 +576,55 @@ export function RiderApp() {
         </div>
       )}
 
-      {/* Glass bottom thumb nav */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/88 backdrop-blur-xl border-t border-white/80 shadow-[0_-4px_24px_-12px_rgba(15,23,42,0.2)]">
-        <div className="max-w-3xl mx-auto grid grid-cols-2 h-16">
-          {[
-            ['stops', 'Stops', Truck],
-            ['wallet', 'Wallet', Wallet],
-          ].map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
-                tab === id ? 'text-orange-600' : 'text-slate-500'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              {label}
-            </button>
-          ))}
+      {tab === 'delivered' && (
+        <div className="space-y-3">
+          {delivered.length === 0 ? (
+            <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-500">
+              No completed deliveries recorded yet today.
+            </div>
+          ) : (
+            delivered.map((p) => (
+              <div key={p.id} className="glass-card rounded-2xl p-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-mono text-emerald-700">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="font-semibold text-slate-900">{p.trackingCode}</span>
+                    <span className="text-slate-400">·</span>
+                    <span>{p.deliveryZone}</span>
+                  </div>
+                  <div className="text-sm font-semibold text-slate-900 mt-1">{p.recipientName}</div>
+                  <div className="text-xs text-slate-500 mt-0.5 truncate">
+                    {p.proofNote || 'OTP verified'} · {p.paymentMode === 'COD' ? `COD ${formatINR(p.codAmount)} (${p.codCollectedMode || 'COD'})` : 'Prepaid'}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
+                    +{formatINR(RIDER_PAY_PER_PARCEL + (rainIncentive ? 10 : 0))}
+                  </div>
+                  <div className="text-[10px] text-slate-400">Earned</div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
-      </nav>
+      )}
+
+      {tab === 'settings' && (
+        <AppSettingsPanel
+          appId="rider"
+          settings={settings}
+          onUpdateSettings={(next) => {
+            onUpdateSettings?.(next);
+            if (next.defaultCodMode) setCodMode(next.defaultCodMode);
+            if (typeof next.autoRainBonus === 'boolean') setRainIncentive(next.autoRainBonus);
+          }}
+          onOpenPermissions={onOpenPermissions}
+          onReplayWelcome={onReplayWelcome}
+        />
+      )}
+
+      {/* Auto-hide glossy mobile tab bar */}
+      <MobileTabBar tabs={riderTabs} activeTab={tab} onChange={setTab} />
     </div>
   );
 }

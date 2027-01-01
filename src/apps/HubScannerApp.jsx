@@ -8,6 +8,7 @@ import {
   Printer,
   Scale,
   ScanBarcode,
+  Settings,
   Truck,
   Volume2,
   VolumeX,
@@ -24,6 +25,7 @@ import {
   subscribeParcels,
 } from '../services/firestoreService.js';
 import { ZONES } from '../data/zones.js';
+import { createDemoBags, createDemoParcels } from '../data/demoExamples.js';
 import {
   getLifoLoadOrder,
   loadOfflineQueue,
@@ -31,15 +33,24 @@ import {
   saveOfflineQueue,
 } from '../utils/logistics.js';
 import { BarcodeSvg } from '../components/BarcodeSvg.jsx';
+import { MobileTabBar } from '../components/MobileTabBar.jsx';
+import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
 
 const HUB_QUEUE_KEY = 'hc_hub_offline_scans_v1';
 
-export function HubScannerApp() {
-  const { user, staffZone } = useAuth();
-  const [station, setStation] = useState(() => (staffZone && staffZone !== 'HUB' ? staffZone : 'HUB'));
+export function HubScannerApp({
+  settings = { theme: 'dark', scanSoundOn: true, defaultStation: 'HUB', strictWeightCheck: true },
+  onUpdateSettings,
+  onOpenPermissions,
+  onReplayWelcome,
+}) {
+  const { user, staffZone, isDemo } = useAuth();
+  const [station, setStation] = useState(
+    () => settings.defaultStation || (staffZone && staffZone !== 'HUB' ? staffZone : 'HUB')
+  );
   const [tab, setTab] = useState('sort');
   const [scanInput, setScanInput] = useState('');
-  const [soundOn, setSoundOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(settings.scanSoundOn !== false);
   const [feedback, setFeedback] = useState(null);
   const [parcels, setParcels] = useState([]);
   const [bags, setBags] = useState([]);
@@ -59,13 +70,18 @@ export function HubScannerApp() {
   const streamRef = useRef(null);
 
   useEffect(() => {
+    if (isDemo) {
+      setParcels(createDemoParcels());
+      setBags(createDemoBags());
+      return undefined;
+    }
     const u1 = subscribeParcels({ uid: user?.uid, isStaff: true, onData: setParcels });
     const u2 = subscribeBags({ onData: setBags });
     return () => {
       u1?.();
       u2?.();
     };
-  }, []);
+  }, [user?.uid, isDemo]);
 
   useEffect(() => {
     return () => {
@@ -146,7 +162,13 @@ export function HubScannerApp() {
     const parcel = parcels.find((p) => p.trackingCode.toUpperCase() === code);
     if (parcel) {
       if (parcel.status === 'BOOKED') {
-        await markParcelCollected(parcel.id);
+        if (isDemo) {
+          setParcels((prev) =>
+            prev.map((item) => (item.id === parcel.id ? { ...item, status: 'COLLECTED' } : item))
+          );
+        } else {
+          await markParcelCollected(parcel.id);
+        }
         flash('ok', `Collected ${parcel.trackingCode} → ready for ${parcel.deliveryZone} rack.`);
       } else {
         flash('ok', `${parcel.trackingCode} · ${parcel.status} · Zone ${parcel.deliveryZone} (Loop ${parcel.loop}).`);
@@ -157,7 +179,18 @@ export function HubScannerApp() {
     const bag = bags.find((b) => b.bagCode.toUpperCase() === code);
     if (bag) {
       if (station !== 'HUB' && bag.status === 'IN_TRANSIT') {
-        await receiveBagAtStore(bag, user.uid);
+        if (isDemo) {
+          setBags((prev) =>
+            prev.map((item) => (item.id === bag.id ? { ...item, status: 'RECEIVED' } : item))
+          );
+          setParcels((prev) =>
+            prev.map((p) =>
+              (bag.parcelIds || []).includes(p.id) ? { ...p, status: 'AT_STORE' } : p
+            )
+          );
+        } else {
+          await receiveBagAtStore(bag, user.uid);
+        }
         flash('ok', `Received sealed bag ${bag.bagCode} at ${station} store.`);
       } else {
         flash('ok', `Bag ${bag.bagCode} · ${bag.parcelCount} parcels · ${bag.status}.`);
@@ -194,12 +227,31 @@ export function HubScannerApp() {
     if (list.length === 0) return;
     setBusyZone(zone.id);
     try {
-      const bagCode = await sortParcelsIntoBag({
-        zoneId: zone.id,
-        loop: zone.loop,
-        parcels: list,
-        sealedByUid: user.uid,
-      });
+      let bagCode;
+      if (isDemo) {
+        bagCode = `BAG-${zone.id}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const ids = list.map((p) => p.id);
+        const newBag = {
+          id: `demo-bag-${Date.now()}`,
+          bagCode,
+          zoneId: zone.id,
+          loop: zone.loop,
+          parcelIds: ids,
+          parcelCount: list.length,
+          status: 'SEALED',
+        };
+        setBags((prev) => [newBag, ...prev]);
+        setParcels((prev) =>
+          prev.map((p) => (ids.includes(p.id) ? { ...p, status: 'SORTED' } : p))
+        );
+      } else {
+        bagCode = await sortParcelsIntoBag({
+          zoneId: zone.id,
+          loop: zone.loop,
+          parcels: list,
+          sealedByUid: user.uid,
+        });
+      }
       setPrintBag({ bagCode, zoneId: zone.id, loop: zone.loop, parcelCount: list.length });
       flash('ok', `Sealed ${bagCode} with ${list.length} parcels for ${zone.id}.`);
     } catch (e) {
@@ -211,7 +263,18 @@ export function HubScannerApp() {
 
   const handleDispatchBag = async (bag) => {
     try {
-      await dispatchBagOnLoop(bag);
+      if (isDemo) {
+        setBags((prev) =>
+          prev.map((b) => (b.id === bag.id ? { ...b, status: 'IN_TRANSIT' } : b))
+        );
+        setParcels((prev) =>
+          prev.map((p) =>
+            (bag.parcelIds || []).includes(p.id) ? { ...p, status: 'IN_TRANSIT' } : p
+          )
+        );
+      } else {
+        await dispatchBagOnLoop(bag);
+      }
       flash(
         'ok',
         `Loaded ${bag.bagCode} onto Loop ${bag.loop}${sealNumber ? ` · Seal #${sealNumber}` : ''}.`
@@ -223,7 +286,18 @@ export function HubScannerApp() {
 
   const handleReceiveBag = async (bag) => {
     try {
-      await receiveBagAtStore(bag, user.uid);
+      if (isDemo) {
+        setBags((prev) =>
+          prev.map((b) => (b.id === bag.id ? { ...b, status: 'RECEIVED' } : b))
+        );
+        setParcels((prev) =>
+          prev.map((p) =>
+            (bag.parcelIds || []).includes(p.id) ? { ...p, status: 'AT_STORE' } : p
+          )
+        );
+      } else {
+        await receiveBagAtStore(bag, user.uid);
+      }
       flash('ok', `Confirmed ${bag.bagCode} at ${bag.zoneId} store${exceptionNote ? ` · Exception logged` : ''}.`);
       setExceptionNote('');
     } catch (e) {
@@ -245,8 +319,15 @@ export function HubScannerApp() {
     (b) => b.status === 'IN_TRANSIT' && (station === 'HUB' || b.zoneId === station)
   );
 
+  const hubTabs = [
+    { id: 'sort', label: 'Night Sort (8 Racks)', shortLabel: 'Sort', icon: Package },
+    { id: 'dispatch', label: 'LIFO Truck Bays & Seal', shortLabel: 'Dispatch', badge: loopABags.length + loopBBags.length, icon: Truck },
+    { id: 'receive', label: `Store Handover (${storeIncoming.length})`, shortLabel: 'Receive', badge: storeIncoming.length, icon: CheckCircle2 },
+    { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-6 space-y-6">
       {/* Glossy dark scan deck */}
       <div className="glass-dark rounded-3xl p-5 sm:p-6 text-white space-y-4 no-print">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -351,25 +432,24 @@ export function HubScannerApp() {
         )}
       </div>
 
-      {/* Mode tabs */}
-      <div className="flex items-center gap-1 p-1 rounded-2xl glass-panel w-fit no-print">
-        {[
-          ['sort', 'Night Sort (8 Racks)', Package],
-          ['dispatch', 'LIFO Truck Bays & Seal', Truck],
-          ['receive', `Store Handover (${storeIncoming.length})`, CheckCircle2],
-        ].map(([id, label, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all ${
-              tab === id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-          </button>
-        ))}
+      {/* Mode tabs (desktop) */}
+      <div className="hidden md:flex items-center gap-1 p-1 rounded-2xl glass-panel w-fit no-print">
+        {hubTabs.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all ${
+                tab === t.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {tab === 'sort' && (
@@ -561,6 +641,22 @@ export function HubScannerApp() {
           </div>
         </div>
       )}
+
+      {tab === 'settings' && (
+        <AppSettingsPanel
+          appId="hub"
+          settings={settings}
+          onUpdateSettings={(next) => {
+            onUpdateSettings?.(next);
+            if (typeof next.scanSoundOn === 'boolean') setSoundOn(next.scanSoundOn);
+            if (next.defaultStation) setStation(next.defaultStation);
+          }}
+          onOpenPermissions={onOpenPermissions}
+          onReplayWelcome={onReplayWelcome}
+        />
+      )}
+
+      <MobileTabBar tabs={hubTabs} activeTab={tab} onChange={setTab} />
     </div>
   );
 }

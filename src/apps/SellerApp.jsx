@@ -12,6 +12,7 @@ import {
   Package,
   Printer,
   Search,
+  Settings,
   Upload,
   Wallet,
   X,
@@ -28,15 +29,20 @@ import {
   buildWhatsAppLink,
   calculateFreightQuote,
   formatINR,
+  generateOtp,
+  generateTrackingCode,
   generateUtrRef,
   lookupZoneByPin,
   PARCEL_STATUS_LABELS,
   parseBulkOrderCsv,
   validateParcelBooking,
 } from '../utils/logistics.js';
+import { createDemoParcels, createDemoPayments } from '../data/demoExamples.js';
 import { BarcodeSvg } from '../components/BarcodeSvg.jsx';
 import { BrandMark } from '../components/BrandMark.jsx';
 import { ShipmentTimeline } from '../components/ShipmentTimeline.jsx';
+import { MobileTabBar } from '../components/MobileTabBar.jsx';
+import { AppSettingsPanel } from '../components/AppSettingsPanel.jsx';
 
 const SAMPLE_CSV = [
   'Recipient,Phone,Address,PIN,Weight,Mode,COD',
@@ -52,8 +58,13 @@ const PAYMENT_METHODS = [
   { id: 'WALLET', label: 'Seller Freight Wallet', note: 'Zero-fee prepaid balance' },
 ];
 
-export function SellerApp() {
-  const { user, isStaff } = useAuth();
+export function SellerApp({
+  settings = { theme: 'light', defaultPickupPin: '500003', defaultServiceTier: 'NEXT_DAY', autoEvGreen: true },
+  onUpdateSettings,
+  onOpenPermissions,
+  onReplayWelcome,
+}) {
+  const { user, isStaff, isDemo } = useAuth();
   const [tab, setTab] = useState('book');
   const [parcels, setParcels] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -65,7 +76,7 @@ export function SellerApp() {
 
   // Booking form state
   const [sellerName, setSellerName] = useState(user?.displayName || 'Hyderabad Store');
-  const [pickupPin, setPickupPin] = useState('500003');
+  const [pickupPin, setPickupPin] = useState(settings.defaultPickupPin || '500003');
   const [recipientName, setRecipientName] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -74,10 +85,10 @@ export function SellerApp() {
   const [lengthCm, setLengthCm] = useState(0);
   const [widthCm, setWidthCm] = useState(0);
   const [heightCm, setHeightCm] = useState(0);
-  const [serviceTier, setServiceTier] = useState('NEXT_DAY');
+  const [serviceTier, setServiceTier] = useState(settings.defaultServiceTier || 'NEXT_DAY');
   const [paymentMode, setPaymentMode] = useState('PREPAID');
   const [codAmount, setCodAmount] = useState(0);
-  const [evGreen, setEvGreen] = useState(true);
+  const [evGreen, setEvGreen] = useState(settings.autoEvGreen !== false);
   const [bannedConfirmed, setBannedConfirmed] = useState(false);
 
   // Checkout modal state
@@ -92,6 +103,14 @@ export function SellerApp() {
 
   useEffect(() => {
     if (!user) return undefined;
+    if (isDemo) {
+      const sample = createDemoParcels().filter((p) =>
+        ['HYD-DM1X10', 'HYD-DM2X11', 'HYD-DM5X14'].includes(p.trackingCode)
+      );
+      setParcels(sample);
+      setPayments(createDemoPayments().slice(0, 2));
+      return undefined;
+    }
     const u1 = subscribeParcels({
       uid: user.uid,
       isStaff,
@@ -108,7 +127,7 @@ export function SellerApp() {
       u1?.();
       u2?.();
     };
-  }, [user, isStaff]);
+  }, [user, isStaff, isDemo]);
 
   const pickupZone = useMemo(() => lookupZoneByPin(pickupPin), [pickupPin]);
   const deliveryZone = useMemo(() => lookupZoneByPin(deliveryPin), [deliveryPin]);
@@ -185,20 +204,54 @@ export function SellerApp() {
     if (!checkoutDraft || !user) return;
     setSubmitting(true);
     try {
-      const created = await createParcelBooking(user.uid, checkoutDraft.draft);
       const utrRef = generateUtrRef('HC');
-      await createPaymentRecord({
-        parcelId: created.id,
-        trackingCode: created.trackingCode,
-        payerUid: user.uid,
-        payerName: created.sellerName,
-        type: 'FREIGHT_PREPAID',
-        method: checkoutMethod,
-        amount: checkoutDraft.quote.total,
-        status: 'PAID',
-        utrRef,
-        notes: `Test-mode ${checkoutMethod} checkout · ${checkoutDraft.quote.serviceTier}${evGreen ? ' · EV Green' : ''}`,
-      });
+      let created;
+      if (isDemo) {
+        const pZone = lookupZoneByPin(checkoutDraft.draft.pickupPin);
+        const dZone = lookupZoneByPin(checkoutDraft.draft.deliveryPin);
+        created = {
+          id: `demo-pcl-${Date.now()}`,
+          trackingCode: generateTrackingCode(),
+          sellerId: user.uid,
+          ...checkoutDraft.draft,
+          pickupZone: pZone?.id || 'Z5',
+          deliveryZone: dZone?.id || 'Z4',
+          loop: dZone?.loop || 'A',
+          otp: generateOtp(),
+          status: 'BOOKED',
+          attempts: 0,
+          codCollectedMode: 'NONE',
+        };
+        const demoPayment = {
+          id: `demo-pay-${Date.now()}`,
+          parcelId: created.id,
+          trackingCode: created.trackingCode,
+          payerUid: user.uid,
+          payerName: created.sellerName,
+          type: 'FREIGHT_PREPAID',
+          method: checkoutMethod,
+          amount: checkoutDraft.quote.total,
+          status: 'PAID',
+          utrRef,
+          notes: `Sandbox ${checkoutMethod} checkout · ${checkoutDraft.quote.serviceTier}${evGreen ? ' · EV Green' : ''}`,
+        };
+        setParcels((prev) => [created, ...prev]);
+        setPayments((prev) => [demoPayment, ...prev]);
+      } else {
+        created = await createParcelBooking(user.uid, checkoutDraft.draft);
+        await createPaymentRecord({
+          parcelId: created.id,
+          trackingCode: created.trackingCode,
+          payerUid: user.uid,
+          payerName: created.sellerName,
+          type: 'FREIGHT_PREPAID',
+          method: checkoutMethod,
+          amount: checkoutDraft.quote.total,
+          status: 'PAID',
+          utrRef,
+          notes: `Test-mode ${checkoutMethod} checkout · ${checkoutDraft.quote.serviceTier}${evGreen ? ' · EV Green' : ''}`,
+        });
+      }
       setCheckoutDraft(null);
       setLabelParcel(created);
       setRecipientName('');
@@ -208,7 +261,7 @@ export function SellerApp() {
       setBannedConfirmed(false);
       setNotice({
         type: 'ok',
-        text: `Booked ${created.trackingCode} · Receipt ${utrRef} saved (${formatINR(checkoutDraft.quote.total)}).`,
+        text: `Booked ${created.trackingCode} · Receipt ${utrRef} saved ${isDemo ? 'locally' : ''} (${formatINR(checkoutDraft.quote.total)}).`,
       });
       setTab('shipments');
     } catch (err) {
@@ -227,6 +280,7 @@ export function SellerApp() {
     setBulkBusy(true);
     let createdCount = 0;
     try {
+      const demoCreated = [];
       for (const row of validBulkRows.slice(0, 20)) {
         const q = calculateFreightQuote({
           weightKg: row.weightKg,
@@ -236,7 +290,7 @@ export function SellerApp() {
           deliveryZone: row.deliveryZone,
           evGreen: true,
         });
-        await createParcelBooking(user.uid, {
+        const draft = {
           sellerName: sellerName || user.displayName || 'Bulk Seller',
           pickupPin,
           recipientName: row.recipientName,
@@ -248,11 +302,31 @@ export function SellerApp() {
           paymentMode: row.paymentMode,
           codAmount: row.codAmount,
           bannedItemsConfirmed: true,
-        });
+        };
+        if (isDemo) {
+          demoCreated.push({
+            id: `demo-bulk-${Date.now()}-${createdCount}`,
+            trackingCode: generateTrackingCode(),
+            sellerId: user.uid,
+            ...draft,
+            pickupZone: pickupZone.id,
+            deliveryZone: row.deliveryZone?.id || 'Z4',
+            loop: row.deliveryZone?.loop || 'A',
+            otp: generateOtp(),
+            status: 'BOOKED',
+            attempts: 0,
+            codCollectedMode: 'NONE',
+          });
+        } else {
+          await createParcelBooking(user.uid, draft);
+        }
         createdCount += 1;
       }
+      if (isDemo && demoCreated.length > 0) {
+        setParcels((prev) => [...demoCreated, ...prev]);
+      }
       setCsvText('');
-      setNotice({ type: 'ok', text: `Booked ${createdCount} parcels from bulk CSV.` });
+      setNotice({ type: 'ok', text: `Booked ${createdCount} parcels from bulk CSV${isDemo ? ' (sandbox mode)' : ''}.` });
       setTab('shipments');
     } catch (err) {
       setNotice({ type: 'error', text: err?.message || `Booked ${createdCount} before an error.` });
@@ -287,15 +361,16 @@ export function SellerApp() {
   };
 
   const tabs = [
-    { id: 'book', label: 'Book Parcel', icon: Package },
-    { id: 'bulk', label: 'Bulk CSV', icon: FileSpreadsheet },
-    { id: 'shipments', label: `Shipments (${parcels.length})`, icon: Search },
-    { id: 'payments', label: 'Payments & GST', icon: CreditCard },
-    { id: 'cod', label: 'COD Ledger', icon: Wallet },
+    { id: 'book', label: 'Book Parcel', shortLabel: 'Book', icon: Package },
+    { id: 'bulk', label: 'Bulk CSV', shortLabel: 'Bulk', icon: FileSpreadsheet },
+    { id: 'shipments', label: `Shipments (${parcels.length})`, shortLabel: 'Orders', badge: parcels.length, icon: Search },
+    { id: 'payments', label: 'Payments & GST', shortLabel: 'Pay', icon: CreditCard },
+    { id: 'cod', label: 'COD Ledger', shortLabel: 'COD', icon: Wallet },
+    { id: 'settings', label: 'Settings', shortLabel: 'Set', icon: Settings },
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-24 md:pb-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Seller Shipping Portal</h1>
@@ -303,7 +378,7 @@ export function SellerApp() {
             {parcels.length} shipments · {formatINR(codPending)} active COD · EV-ready routes
           </p>
         </div>
-        <div className="flex items-center gap-1 p-1 rounded-2xl glass-panel overflow-x-auto max-w-full">
+        <div className="hidden md:flex items-center gap-1 p-1 rounded-2xl glass-panel overflow-x-auto max-w-full">
           {tabs.map((t) => {
             const Icon = t.icon;
             return (
@@ -599,7 +674,9 @@ export function SellerApp() {
                 Proceed to test checkout
               </button>
               <p className="text-[11px] text-slate-400 text-center">
-                Test-mode checkout saves a real UTR receipt to Firestore.
+                {isDemo
+                  ? 'Sandbox mode saves your receipt locally without touching Firestore.'
+                  : 'Test-mode checkout saves a real UTR receipt to Firestore.'}
               </p>
             </div>
           </div>
@@ -850,7 +927,11 @@ export function SellerApp() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">Complete freight checkout</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Test mode · records real UTR receipt in Firestore</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isDemo
+                    ? 'Sandbox mode · records receipt locally'
+                    : 'Test mode · records real UTR receipt in Firestore'}
+                </p>
               </div>
               <button type="button" onClick={() => setCheckoutDraft(null)} className="cursor-pointer">
                 <X className="w-5 h-5 text-slate-400" />
@@ -980,6 +1061,23 @@ export function SellerApp() {
           </div>
         </div>
       )}
+
+      {tab === 'settings' && (
+        <AppSettingsPanel
+          appId="seller"
+          settings={settings}
+          onUpdateSettings={(next) => {
+            onUpdateSettings?.(next);
+            if (next.defaultPickupPin) setPickupPin(next.defaultPickupPin);
+            if (next.defaultServiceTier) setServiceTier(next.defaultServiceTier);
+            if (typeof next.autoEvGreen === 'boolean') setEvGreen(next.autoEvGreen);
+          }}
+          onOpenPermissions={onOpenPermissions}
+          onReplayWelcome={onReplayWelcome}
+        />
+      )}
+
+      <MobileTabBar tabs={tabs} activeTab={tab} onChange={setTab} />
     </div>
   );
 }

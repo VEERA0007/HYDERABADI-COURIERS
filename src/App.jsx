@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, LogIn, Shield } from 'lucide-react';
+import {
+  ArrowLeft,
+  FlaskConical,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Package,
+  ScanBarcode,
+  Search,
+  Sun,
+  Truck,
+} from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { LauncherView } from './apps/LauncherView.jsx';
 import { SellerApp } from './apps/SellerApp.jsx';
@@ -7,9 +18,23 @@ import { HubScannerApp } from './apps/HubScannerApp.jsx';
 import { RiderApp } from './apps/RiderApp.jsx';
 import { AdminApp } from './apps/AdminApp.jsx';
 import { PublicTrackView } from './apps/PublicTrackView.jsx';
+import { AppAccessGate } from './components/AppAccessGate.jsx';
+import { AppWelcomeModal } from './components/AppWelcomeModal.jsx';
+import {
+  clearPermissionRecord,
+  hasCompletedPermissionPrompts,
+  PermissionPopupModal,
+} from './components/PermissionPopupModal.jsx';
+import {
+  APP_EXPERIENCE,
+  hasSeenWelcome,
+  loadAppSettings,
+  markWelcomeSeen,
+  resetWelcomeSeen,
+  saveAppSettings,
+} from './data/appExperience.js';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { OfflineIndicator } from './components/PWAWidgets.jsx';
-import { BrandMark } from './components/BrandMark.jsx';
 
 function parseRoute() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -30,109 +55,71 @@ function routeToPath(route, param = '') {
   return `/${route}`;
 }
 
-function AuthGate({ title, description, requireStaff, onBack }) {
-  const { user, isStaff, authLoading, authError, signIn, signOut } = useAuth();
-
-  if (authLoading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-600">
-        Checking session…
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="max-w-md mx-auto my-14 px-4">
-        <div className="glass-panel rounded-3xl p-7 text-center space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 text-white mx-auto flex items-center justify-center shadow-lg shadow-orange-500/30">
-            <Shield className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">{title}</h1>
-            <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">{description}</p>
-          </div>
-          {authError && (
-            <div className="text-xs text-red-700 bg-red-50/90 border border-red-200 rounded-xl px-3 py-2 text-left">
-              {authError}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={signIn}
-            className="specular-btn w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            Continue with Google
-          </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
-          >
-            Back to all applications
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (requireStaff && !isStaff) {
-    return (
-      <div className="max-w-md mx-auto my-14 px-4">
-        <div className="glass-panel rounded-3xl p-7 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 mx-auto flex items-center justify-center">
-            <Shield className="w-5 h-5" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">Staff access required</h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Signed in as <span className="font-medium text-slate-900">{user.email}</span>. Ask your admin to grant access using your UID below.
-          </p>
-          <div className="glass-input rounded-xl px-3 py-2 font-mono text-xs text-slate-700 break-all">
-            {user.uid}
-          </div>
-          <div className="flex gap-2 justify-center pt-1">
-            <button
-              type="button"
-              onClick={onBack}
-              className="h-10 px-4 rounded-xl glass-input text-xs font-medium text-slate-700 cursor-pointer"
-            >
-              Portal
-            </button>
-            <button
-              type="button"
-              onClick={signOut}
-              className="specular-dark-btn h-10 px-4 rounded-xl text-xs font-semibold text-white cursor-pointer"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return null;
-}
-
 const APP_TITLES = {
-  seller: 'Seller Shipping Portal',
-  hub: 'Hub & Store Scanner',
+  seller: 'Seller Dashboard',
+  hub: 'Hub Sort Scanner',
   rider: 'Rider Field App',
-  track: 'Live Tracking',
+  track: 'Live Tracker',
   admin: 'Admin Control Tower',
 };
+
+const APP_ICONS = {
+  seller: Package,
+  hub: ScanBarcode,
+  rider: Truck,
+  track: Search,
+  admin: LayoutDashboard,
+};
+
+const STAFF_ROUTES = ['hub', 'rider', 'admin'];
 
 function AppShell() {
   const [navState, setNavState] = useState(parseRoute);
   const { route, param } = navState;
-  const { user, isStaff } = useAuth();
+  const [permPopupApp, setPermPopupApp] = useState(null);
+  const [welcomeApp, setWelcomeApp] = useState(null);
+  const [permVersion, setPermVersion] = useState(0);
+  const [appSettings, setAppSettings] = useState(() =>
+    route === 'home' ? { theme: 'light' } : loadAppSettings(route)
+  );
+  const {
+    user,
+    isStaff,
+    isDemo,
+    demoApp,
+    exitDemoMode,
+    hasAcceptedPermissions,
+  } = useAuth();
 
   useEffect(() => {
     const onPop = () => setNavState(parseRoute());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  // Load operation-specific settings (and recommended Day/Night mode) per app
+  useEffect(() => {
+    if (route === 'home') {
+      document.documentElement.dataset.theme = 'light';
+      setPermPopupApp(null);
+      setWelcomeApp(null);
+      return;
+    }
+    const nextSettings = loadAppSettings(route);
+    setAppSettings(nextSettings);
+    document.documentElement.dataset.theme = nextSettings.theme || 'light';
+
+    if (!hasCompletedPermissionPrompts(route)) {
+      setPermPopupApp(route);
+      setWelcomeApp(null);
+    } else if (!hasSeenWelcome(route)) {
+      setPermPopupApp(null);
+      setWelcomeApp(route);
+    } else {
+      setPermPopupApp(null);
+      setWelcomeApp(null);
+    }
+  }, [route]);
 
   const navigate = (next, nextParam = '') => {
     const targetPath = routeToPath(next, nextParam);
@@ -141,6 +128,46 @@ function AppShell() {
     }
     setNavState({ route: next, param: nextParam });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUpdateSettings = (next) => {
+    setAppSettings(next);
+    if (route !== 'home') {
+      saveAppSettings(route, next);
+      document.documentElement.dataset.theme = next.theme || 'light';
+    }
+  };
+
+  const handleToggleTheme = (forced) => {
+    const nextTheme = forced || (appSettings.theme === 'dark' ? 'light' : 'dark');
+    handleUpdateSettings({ ...appSettings, theme: nextTheme });
+  };
+
+  const handleOpenPermissions = (appId) => {
+    clearPermissionRecord(appId);
+    setPermPopupApp(appId);
+  };
+
+  const handlePermissionsComplete = () => {
+    setPermPopupApp(null);
+    setPermVersion((v) => v + 1);
+    if (route !== 'home' && !hasSeenWelcome(route)) {
+      setWelcomeApp(route);
+    }
+  };
+
+  const handleWelcomeContinue = () => {
+    if (welcomeApp) {
+      markWelcomeSeen(welcomeApp);
+    }
+    setWelcomeApp(null);
+  };
+
+  const handleReplayWelcome = () => {
+    if (route !== 'home') {
+      resetWelcomeSeen(route);
+      setWelcomeApp(route);
+    }
   };
 
   if (route === 'home') {
@@ -152,10 +179,39 @@ function AppShell() {
     );
   }
 
-  if (route === 'admin' && user && isStaff) {
+  const requireStaff = STAFF_ROUTES.includes(route);
+  const hasDemoAccess = isDemo && demoApp === route;
+  const needsGate =
+    !hasDemoAccess &&
+    (!user || isDemo || !hasAcceptedPermissions(route) || (requireStaff && !isStaff));
+
+  const sharedAppProps = {
+    settings: appSettings,
+    onUpdateSettings: handleUpdateSettings,
+    onOpenPermissions: () => handleOpenPermissions(route),
+    onReplayWelcome: handleReplayWelcome,
+    onToggleTheme: handleToggleTheme,
+  };
+
+  if (route === 'admin' && !needsGate) {
     return (
       <>
-        <AdminApp onBackHome={() => navigate('home')} />
+        <AdminApp onBackHome={() => navigate('home')} {...sharedAppProps} />
+        {permPopupApp && (
+          <PermissionPopupModal
+            key={permPopupApp}
+            appId={permPopupApp}
+            onComplete={handlePermissionsComplete}
+          />
+        )}
+        {!permPopupApp && welcomeApp && (
+          <AppWelcomeModal
+            appId={welcomeApp}
+            theme={appSettings.theme}
+            onToggleTheme={handleToggleTheme}
+            onContinue={handleWelcomeContinue}
+          />
+        )}
         <OfflineIndicator />
       </>
     );
@@ -172,8 +228,8 @@ function AppShell() {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="glass-nav sticky top-0 z-30 text-white no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigate('home')}
@@ -184,80 +240,112 @@ function AppShell() {
             </button>
             <span className="text-white/25" aria-hidden="true">/</span>
             <div className="flex items-center gap-2 min-w-0">
-              <BrandMark size={26} dark showWordmark={false} />
+              {(() => {
+                const AppIcon = APP_ICONS[route] || Package;
+                const iconBg = APP_EXPERIENCE[route]?.iconBg || 'bg-gradient-to-br from-orange-500 to-orange-600';
+                return (
+                  <div className={`w-7 h-7 rounded-lg ${iconBg} text-white flex items-center justify-center shrink-0 shadow-sm`}>
+                    <AppIcon className="w-4 h-4" />
+                  </div>
+                );
+              })()}
               <span className="text-sm font-semibold text-white truncate">
                 {APP_TITLES[route]}
               </span>
             </div>
           </div>
 
-          <nav className="hidden sm:flex items-center gap-1.5 text-xs font-medium" aria-label="Switch application">
-            {navItems.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => navigate(id)}
-                className={`px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                  route === id
-                    ? 'bg-orange-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+          <div className="flex items-center gap-2">
+            <nav className="hidden sm:flex items-center gap-1.5 text-xs font-medium" aria-label="Switch application">
+              {navItems.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => navigate(id)}
+                  className={`px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    route === id
+                      ? 'bg-orange-600 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <button
+              type="button"
+              onClick={() => handleToggleTheme()}
+              aria-label={appSettings.theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              title={appSettings.theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer shrink-0 transition-colors"
+            >
+              {appSettings.theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Moon className="w-4 h-4 text-blue-200" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
+      {hasDemoAccess && (
+        <div className="bg-amber-950/92 text-amber-50 border-b border-amber-500/30 no-print">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-2">
+              <FlaskConical className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>
+                Sandbox Test Example active ·{' '}
+                <span className="font-mono text-amber-200">{user?.email}</span>
+                {' '}— changes stay local and do not touch live Firestore.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={exitDemoMode}
+              className="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/30 text-amber-100 font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3 h-3" />
+              Exit Test Mode
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1">
-        {route === 'track' && <PublicTrackView initialCode={param} />}
-
-        {route === 'seller' &&
-          (!user ? (
-            <AuthGate
-              title="Seller Shipping Portal"
-              description="Sign in with Google to calculate volumetric freight, upload bulk CSV orders, pay online, print GST invoices & 4×6 labels, and track COD."
-              requireStaff={false}
-              onBack={() => navigate('home')}
-            />
-          ) : (
-            <SellerApp />
-          ))}
-
-        {route === 'hub' &&
-          (!user || !isStaff ? (
-            <AuthGate
-              title="Hub & Store Scanner"
-              description="Authorized Bowenpally hub and partner store staff only. Sign in with Google to sort, scan, verify bag weights, and dispatch loops."
-              requireStaff
-              onBack={() => navigate('home')}
-            />
-          ) : (
-            <HubScannerApp />
-          ))}
-
-        {route === 'rider' &&
-          (!user || !isStaff ? (
-            <AuthGate
-              title="Rider Field App"
-              description="Authorized Hyderabad delivery riders only. Sign in to view stops, capture photo POD, verify OTP, and record UPI or Cash COD receipts."
-              requireStaff
-              onBack={() => navigate('home')}
-            />
-          ) : (
-            <RiderApp />
-          ))}
-
-        {route === 'admin' && (
-          <AuthGate
-            title="Admin Control Tower"
-            description="Desktop web application for authorized admins and ops managers only."
-            requireStaff
+        {needsGate ? (
+          <AppAccessGate
+            key={route}
+            appId={route}
+            permissionVersion={permVersion}
+            onOpenPermissions={() => handleOpenPermissions(route)}
             onBack={() => navigate('home')}
           />
+        ) : (
+          <>
+            {route === 'track' && <PublicTrackView initialCode={param} {...sharedAppProps} />}
+            {route === 'seller' && <SellerApp {...sharedAppProps} />}
+            {route === 'hub' && <HubScannerApp {...sharedAppProps} />}
+            {route === 'rider' && <RiderApp {...sharedAppProps} />}
+          </>
         )}
       </main>
+
+      {permPopupApp && (
+        <PermissionPopupModal
+          key={permPopupApp}
+          appId={permPopupApp}
+          onComplete={handlePermissionsComplete}
+        />
+      )}
+      {!permPopupApp && welcomeApp && (
+        <AppWelcomeModal
+          appId={welcomeApp}
+          theme={appSettings.theme}
+          onToggleTheme={handleToggleTheme}
+          onContinue={handleWelcomeContinue}
+        />
+      )}
       <OfflineIndicator />
     </div>
   );
