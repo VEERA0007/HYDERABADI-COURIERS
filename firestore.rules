@@ -1,0 +1,472 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'veera.official1997@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStaff() {
+      return isAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+      );
+    }
+
+    function isAssignedRider() {
+      return isVerified() && ('assignedRiderId' in existing()) && existing().assignedRiderId == request.auth.uid;
+    }
+
+    function isSettlementOwner() {
+      return isVerified() && (
+        (('sellerId' in existing()) && existing().sellerId == request.auth.uid) ||
+        (('riderId' in existing()) && existing().riderId == request.auth.uid)
+      );
+    }
+
+    function isValidZone(z) {
+      return z in ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7', 'Z8'];
+    }
+
+    function isValidZoneOrHub(z) {
+      return z in ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7', 'Z8', 'HUB'];
+    }
+
+    function isValidParcelStatus(s) {
+      return s in [
+        'BOOKED',
+        'COLLECTED',
+        'SORTED',
+        'IN_TRANSIT',
+        'AT_STORE',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'FAILED_ATTEMPT',
+        'RETURNED'
+      ];
+    }
+
+    function isTerminalParcelStatus(s) {
+      return s in ['DELIVERED', 'RETURNED'];
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'zoneId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['seller', 'rider', 'hub', 'admin']
+        && (!('zoneId' in data) || isValidZoneOrHub(data.zoneId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'zoneId', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'zoneId', 'createdAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['hub', 'rider', 'ops']
+        && isValidZoneOrHub(data.zoneId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidParcel(data) {
+      return data.keys().hasAll([
+          'id', 'trackingCode', 'sellerId', 'sellerName',
+          'pickupPin', 'pickupZone', 'recipientName', 'recipientPhone',
+          'deliveryAddress', 'deliveryPin', 'deliveryZone', 'loop',
+          'weightKg', 'feeRupees', 'paymentMode', 'codAmount',
+          'codCollectedMode', 'otp', 'status', 'attempts',
+          'bannedItemsConfirmed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'trackingCode', 'sellerId', 'sellerName',
+          'pickupPin', 'pickupZone', 'recipientName', 'recipientPhone',
+          'deliveryAddress', 'deliveryPin', 'deliveryZone', 'loop',
+          'weightKg', 'feeRupees', 'paymentMode', 'codAmount',
+          'codCollectedMode', 'otp', 'status', 'bagId',
+          'assignedRiderId', 'assignedRiderName', 'attempts',
+          'proofNote', 'failReason', 'bannedItemsConfirmed',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.trackingCode is string && data.trackingCode.size() >= 6 && data.trackingCode.size() <= 32
+        && data.trackingCode.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.sellerId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 100
+        && data.pickupPin is string && data.pickupPin.matches('^[0-9]{6}$')
+        && isValidZone(data.pickupZone)
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100
+        && data.recipientPhone is string && data.recipientPhone.size() >= 10 && data.recipientPhone.size() <= 15
+        && data.recipientPhone.matches('^[0-9+\\-\\s]+$')
+        && data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 240
+        && data.deliveryPin is string && data.deliveryPin.matches('^[0-9]{6}$')
+        && isValidZone(data.deliveryZone)
+        && data.loop in ['A', 'B']
+        && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 5
+        && data.feeRupees is number && data.feeRupees >= 50 && data.feeRupees <= 500
+        && data.paymentMode in ['PREPAID', 'COD']
+        && data.codAmount is number && data.codAmount >= 0 && data.codAmount <= 50000
+        && data.codCollectedMode in ['NONE', 'UPI', 'CASH']
+        && data.otp is string && data.otp.matches('^[0-9]{4}$')
+        && isValidParcelStatus(data.status)
+        && (!('bagId' in data) || (data.bagId is string && data.bagId.size() <= 64))
+        && (!('assignedRiderId' in data) || (data.assignedRiderId is string && data.assignedRiderId.size() <= 128))
+        && (!('assignedRiderName' in data) || (data.assignedRiderName is string && data.assignedRiderName.size() <= 100))
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 3
+        && (!('proofNote' in data) || (data.proofNote is string && data.proofNote.size() <= 240))
+        && (!('failReason' in data) || (data.failReason is string && data.failReason.size() <= 200))
+        && data.bannedItemsConfirmed is bool && data.bannedItemsConfirmed == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBag(data) {
+      return data.keys().hasAll([
+          'id', 'bagCode', 'zoneId', 'loop', 'parcelIds',
+          'parcelCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'bagCode', 'zoneId', 'loop', 'parcelIds',
+          'parcelCount', 'status', 'sealedByUid', 'receivedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.bagCode is string && data.bagCode.size() >= 6 && data.bagCode.size() <= 32
+        && data.bagCode.matches('^[A-Z0-9\\-]+$')
+        && isValidZone(data.zoneId)
+        && data.loop in ['A', 'B']
+        && data.parcelIds is list && data.parcelIds.size() <= 200
+        && (data.parcelIds.size() == 0 || data.parcelIds[0] is string)
+        && data.parcelCount is number && data.parcelCount == data.parcelIds.size()
+        && data.status in ['OPEN', 'SEALED', 'IN_TRANSIT', 'RECEIVED_AT_STORE']
+        && (!('sealedByUid' in data) || (data.sealedByUid is string && data.sealedByUid.size() <= 128))
+        && (!('receivedByUid' in data) || (data.receivedByUid is string && data.receivedByUid.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettlement(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'partyName', 'amount', 'parcelCount',
+          'requiresFounderApproval', 'status', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'sellerId', 'riderId', 'partyName',
+          'amount', 'parcelCount', 'requiresFounderApproval',
+          'status', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.type in ['SELLER_COD', 'RIDER_DAILY']
+        && (!('sellerId' in data) || (data.sellerId is string && data.sellerId.size() <= 128))
+        && (!('riderId' in data) || (data.riderId is string && data.riderId.size() <= 128))
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 100
+        && data.amount is number && data.amount >= 0 && data.amount <= 500000
+        && data.parcelCount is number && data.parcelCount >= 1 && data.parcelCount <= 5000
+        && data.requiresFounderApproval is bool
+        && data.requiresFounderApproval == (data.amount > 5000)
+        && data.status in ['PENDING', 'APPROVED', 'SETTLED']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'parcelId', 'trackingCode', 'payerUid', 'payerName',
+          'type', 'method', 'amount', 'status', 'utrRef',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'parcelId', 'trackingCode', 'payerUid', 'payerName',
+          'type', 'method', 'amount', 'status', 'utrRef', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.parcelId)
+        && data.trackingCode is string && data.trackingCode.size() >= 6 && data.trackingCode.size() <= 32
+        && data.trackingCode.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.payerUid)
+        && data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 100
+        && data.type in ['FREIGHT_PREPAID', 'COD_COLLECTION', 'SELLER_PAYOUT', 'RIDER_PAYOUT']
+        && data.method in ['UPI', 'CARD', 'NETBANKING', 'CASH', 'WALLET']
+        && data.amount is number && data.amount > 0 && data.amount <= 500000
+        && data.status in ['INITIATED', 'PAID', 'FAILED', 'REFUNDED']
+        && data.utrRef is string && data.utrRef.size() >= 1 && data.utrRef.size() <= 64
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /admins — Server-managed admin membership lookup (no client writes)
+    // ------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /staff — Operational staff grants managed strictly by admin
+    // ------------------------------------------------------------------
+    match /staff/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidStaffMember(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidStaffMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'zoneId']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // /users — Owner-isolated profile (no self role escalation)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && request.auth.uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'seller'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'zoneId', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /parcels — Strict PII isolation + Action-Based status transitions
+    // ------------------------------------------------------------------
+    match /parcels/{parcelId} {
+      allow get: if isVerified() && isValidId(parcelId) && (
+        isStaff() ||
+        existing().sellerId == request.auth.uid ||
+        isAssignedRider()
+      );
+      allow list: if isVerified() && (
+        isStaff() ||
+        existing().sellerId == request.auth.uid ||
+        isAssignedRider()
+      );
+
+      allow create: if isVerified() && isValidId(parcelId) && isValidParcel(incoming())
+        && incoming().id == parcelId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().sellerId == request.auth.uid
+            && incoming().status == 'BOOKED'
+            && incoming().attempts == 0
+            && incoming().codCollectedMode == 'NONE'
+          )
+        );
+
+      allow update: if isVerified() && isValidId(parcelId) && isValidParcel(incoming())
+        && incoming().id == existing().id
+        && incoming().trackingCode == existing().trackingCode
+        && incoming().sellerId == existing().sellerId
+        && incoming().otp == existing().otp
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            !isTerminalParcelStatus(existing().status) && (
+              // Action: Collect parcel at seller or store
+              (
+                isStaff()
+                && existing().status == 'BOOKED'
+                && incoming().status == 'COLLECTED'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action: Night sort into colour-coded zone bag
+              (
+                isStaff()
+                && existing().status in ['BOOKED', 'COLLECTED']
+                && incoming().status == 'SORTED'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bagId', 'updatedAt'])
+              ) ||
+              // Action: Morning 06:00 loop truck dispatch
+              (
+                isStaff()
+                && existing().status == 'SORTED'
+                && incoming().status == 'IN_TRANSIT'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action: Partner store bag handover arrival
+              (
+                isStaff()
+                && existing().status in ['IN_TRANSIT', 'SORTED', 'FAILED_ATTEMPT']
+                && incoming().status == 'AT_STORE'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action: Assign rider and start out-for-delivery
+              (
+                (isStaff() || isAssignedRider())
+                && existing().status in ['AT_STORE', 'FAILED_ATTEMPT']
+                && incoming().status == 'OUT_FOR_DELIVERY'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedRiderId', 'assignedRiderName', 'updatedAt'])
+              ) ||
+              // Action: Mark delivered with COD collection mode & proof note
+              (
+                (isStaff() || isAssignedRider())
+                && existing().status == 'OUT_FOR_DELIVERY'
+                && incoming().status == 'DELIVERED'
+                && incoming().attempts == existing().attempts + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attempts', 'codCollectedMode', 'proofNote', 'updatedAt'])
+              ) ||
+              // Action: Record failed delivery attempt (max 3 -> RETURNED)
+              (
+                (isStaff() || isAssignedRider())
+                && existing().status == 'OUT_FOR_DELIVERY'
+                && incoming().attempts == existing().attempts + 1
+                && (
+                  (incoming().attempts < 3 && incoming().status == 'FAILED_ATTEMPT') ||
+                  (incoming().attempts >= 3 && incoming().status == 'RETURNED')
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attempts', 'failReason', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(parcelId);
+    }
+
+    // ------------------------------------------------------------------
+    // /bags — Sealed colour-coded zone bags (staff & admin only)
+    // ------------------------------------------------------------------
+    match /bags/{bagId} {
+      allow get: if isStaff() && isValidId(bagId);
+      allow list: if isStaff();
+      allow create: if isStaff() && isValidId(bagId) && isValidBag(incoming())
+        && incoming().id == bagId
+        && incoming().status in ['OPEN', 'SEALED']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isStaff() && isValidId(bagId) && isValidBag(incoming())
+        && incoming().id == existing().id
+        && incoming().bagCode == existing().bagCode
+        && incoming().zoneId == existing().zoneId
+        && incoming().loop == existing().loop
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'RECEIVED_AT_STORE'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'parcelIds', 'parcelCount', 'status', 'sealedByUid', 'receivedByUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bagId);
+    }
+
+    // ------------------------------------------------------------------
+    // /settlements — Daily rider cash & twice-weekly seller COD batches
+    // ------------------------------------------------------------------
+    match /settlements/{settlementId} {
+      allow get: if isVerified() && isValidId(settlementId) && (
+        isStaff() || isSettlementOwner()
+      );
+      allow list: if isVerified() && (
+        isStaff() || isSettlementOwner()
+      );
+      allow create: if isStaff() && isValidId(settlementId) && isValidSettlement(incoming())
+        && incoming().id == settlementId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settlementId) && isValidSettlement(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(settlementId);
+    }
+
+    // ------------------------------------------------------------------
+    // /payments — Freight checkouts, COD receipts & payout ledger
+    // ------------------------------------------------------------------
+    match /payments/{paymentId} {
+      allow get: if isVerified() && isValidId(paymentId) && (
+        isStaff() || existing().payerUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || existing().payerUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().id == paymentId
+        && (incoming().payerUid == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().id == existing().id
+        && incoming().parcelId == existing().parcelId
+        && incoming().payerUid == existing().payerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'utrRef', 'notes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+  }
+}

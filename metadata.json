@@ -1,0 +1,6 @@
+{
+  "name": "Hyderabad Logistics Plan",
+  "description": "Interactive business plan, 8-zone route map, PIN lookup, financial simulator, org planner, and 90-day launch tracker for next-day parcel delivery in Hyderabad.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

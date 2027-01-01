@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with display metadata and non-privileged default role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["seller", "rider", "hub", "admin"] },
+        "zoneId": { "type": "string", "enum": ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", "HUB"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Parcel": {
+      "title": "Parcel",
+      "description": "A single next-day Hyderabad parcel tracked from seller booking through hub bag sort, store handover, rider delivery, and COD settlement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pickupPin": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "pickupZone": { "type": "string", "enum": ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recipientPhone": { "type": "string", "minLength": 10, "maxLength": 15, "pattern": "^[0-9+\\-\\s]+$" },
+        "deliveryAddress": { "type": "string", "minLength": 5, "maxLength": 240 },
+        "deliveryPin": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "deliveryZone": { "type": "string", "enum": ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] },
+        "loop": { "type": "string", "enum": ["A", "B"] },
+        "weightKg": { "type": "number" },
+        "feeRupees": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["PREPAID", "COD"] },
+        "codAmount": { "type": "number" },
+        "codCollectedMode": { "type": "string", "enum": ["NONE", "UPI", "CASH"] },
+        "otp": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "status": {
+          "type": "string",
+          "enum": ["BOOKED", "COLLECTED", "SORTED", "IN_TRANSIT", "AT_STORE", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED_ATTEMPT", "RETURNED"]
+        },
+        "bagId": { "type": "string", "maxLength": 64 },
+        "assignedRiderId": { "type": "string", "maxLength": 128 },
+        "assignedRiderName": { "type": "string", "maxLength": 100 },
+        "attempts": { "type": "number" },
+        "proofNote": { "type": "string", "maxLength": 240 },
+        "failReason": { "type": "string", "maxLength": 200 },
+        "bannedItemsConfirmed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "trackingCode",
+        "sellerId",
+        "sellerName",
+        "pickupPin",
+        "pickupZone",
+        "recipientName",
+        "recipientPhone",
+        "deliveryAddress",
+        "deliveryPin",
+        "deliveryZone",
+        "loop",
+        "weightKg",
+        "feeRupees",
+        "paymentMode",
+        "codAmount",
+        "codCollectedMode",
+        "otp",
+        "status",
+        "attempts",
+        "bannedItemsConfirmed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bag": {
+      "title": "Bag",
+      "description": "Sealed colour-coded zone bag moved on Loop A (west) or Loop B (east) between Bowenpally hub and zone partner stores.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bagCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "zoneId": { "type": "string", "enum": ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] },
+        "loop": { "type": "string", "enum": ["A", "B"] },
+        "parcelIds": { "type": "array" },
+        "parcelCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["OPEN", "SEALED", "IN_TRANSIT", "RECEIVED_AT_STORE"] },
+        "sealedByUid": { "type": "string", "maxLength": 128 },
+        "receivedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bagCode", "zoneId", "loop", "parcelIds", "parcelCount", "status", "createdAt", "updatedAt"]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "COD seller payout or daily rider cash reconciliation batch. Amounts above ₹5,000 require founder approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["SELLER_COD", "RIDER_DAILY"] },
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "amount": { "type": "number" },
+        "parcelCount": { "type": "number" },
+        "requiresFounderApproval": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SETTLED"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "type",
+        "partyName",
+        "amount",
+        "parcelCount",
+        "requiresFounderApproval",
+        "status",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized operations, hub scanner, or rider staff account managed exclusively by admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["hub", "rider", "ops"] },
+        "zoneId": { "type": "string", "enum": ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8", "HUB"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "zoneId", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Prepaid freight checkout, COD collection receipt, or payout ledger transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parcelId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "payerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["FREIGHT_PREPAID", "COD_COLLECTION", "SELLER_PAYOUT", "RIDER_PAYOUT"] },
+        "method": { "type": "string", "enum": ["UPI", "CARD", "NETBANKING", "CASH", "WALLET"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["INITIATED", "PAID", "FAILED", "REFUNDED"] },
+        "utrRef": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parcelId", "trackingCode", "payerUid", "payerName", "type", "method", "amount", "status", "utrRef", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile keyed by Firebase Auth UID. Isolated to owner and admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Admin role membership lookup docs (client writes forbidden)."
+    },
+    "/staff/{userId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff membership docs granting hub/rider/ops operational access."
+    },
+    "/parcels/{parcelId}": {
+      "schema": { "$ref": "#/entities/Parcel" },
+      "description": "All courier parcels with recipient PII restricted to seller owner, assigned rider, staff, or admin."
+    },
+    "/bags/{bagId}": {
+      "schema": { "$ref": "#/entities/Bag" },
+      "description": "Sealed colour-coded zone bags moved between Bowenpally hub and 8 partner stores."
+    },
+    "/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Daily rider COD reconciliation and twice-weekly seller COD payout batches."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Freight payments, COD receipts, and payout transaction records."
+    }
+  }
+}
